@@ -10,6 +10,10 @@ This repository has three separate workflows:
 
 Edit [project_config.ini](./project_config.ini) to set the tracking workbook, rig constants CSV, and ephys sessions directory. Relative paths are resolved from the repository root. The rig constants CSV is included in `code/metadata_support/`; the workbook and large session recordings remain on the shared drive by default.
 
+## Tracking Workbook Template
+
+[templates/InsertionTracking_VR_template.xlsx](./templates/InsertionTracking_VR_template.xlsx) is an empty workbook with the expected `Targets` and `Insertions` columns (required columns highlighted) and an `Instructions` sheet. Keep `Targets` as the first sheet; the code reads sheets by position and headers by exact name.
+
 ## Generate and View Trajectories
 
 From the repository root, install the project environment and regenerate the viewer data:
