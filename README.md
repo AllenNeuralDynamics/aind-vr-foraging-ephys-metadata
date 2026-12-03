@@ -28,7 +28,7 @@ uv run python code/insertion_tracking.py "C:\path\to\tracking.xlsx" --output dat
 For sheets where `Arc AP` is positive anterior, add `--anterior-positive`. This
 uses `-(Arc AP - head angle)` for the probe tilt. Without the flag, the converter
 keeps the legacy `Arc AP + head angle` convention. The selected convention is
-recorded in the output CSV.
+recorded in the output CSV. If the convention changed partway through the sheet, use `--anterior-positive-from <setup>` (for example `--anterior-positive-from 137`) so earlier setups keep the legacy rule. Banner rows such as "change in AP conventions" are skipped.
 
 Then serve the viewer from the repository root:
 

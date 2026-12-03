@@ -172,8 +172,19 @@ def target_details(target: str) -> tuple[str, str, str]:
     return region.name, region.id, ""
 
 
-def convert_row(row: dict[str, str], head_angle: float, anterior_positive: bool = False) -> dict:
-    """Keep unusable and not-inserted rows visible, with no fabricated transforms."""
+def convert_row(
+    row: dict[str, str], head_angle: float, anterior_positive: bool = False,
+    anterior_from: int | None = None,
+) -> dict:
+    """Keep unusable and not-inserted rows visible, with no fabricated transforms.
+
+    anterior_from applies the anterior-positive convention only to setups at or above that number.
+    """
+    if anterior_from is not None:
+        try:
+            anterior_positive = float(row["Setup No"]) >= anterior_from
+        except ValueError:
+            anterior_positive = False
     global_cs, probe_cs = coordinate_systems()
     target_name, target_id, target_warning = target_details(row.get("Target", "").strip())
     warnings = [target_warning] if target_warning else []
@@ -219,6 +230,15 @@ def convert_row(row: dict[str, str], head_angle: float, anterior_positive: bool 
     return result
 
 
+def is_note_row(row: dict[str, str]) -> bool:
+    """Banner rows such as "change in AP conventions" have a non-numeric Setup No and no data."""
+    try:
+        float(row["Setup No"])
+    except ValueError:
+        return not row.get("Mouse") and not row.get("Target")
+    return False
+
+
 def read_tracking(path: Path) -> list[dict[str, str]]:
     """Ignore spreadsheet padding; retain duplicate nonempty header values."""
     if path.suffix.lower() in {".xlsx", ".xlsm"}:
@@ -234,7 +254,7 @@ def read_tracking(path: Path) -> list[dict[str, str]]:
                 for key, value in values.items()
                 if str(key).strip() and not str(key).strip().startswith("Unnamed:")
             }
-            if not row.get("Setup No", ""):
+            if not row.get("Setup No", "") or is_note_row(row):
                 continue
             if row["Setup No"] in seen:
                 raise ValueError(f"Line {line}: duplicate Setup No {row['Setup No']!r}.")
@@ -262,7 +282,7 @@ def read_tracking(path: Path) -> list[dict[str, str]]:
         seen = set()
         for line, values in enumerate(reader, 2):
             row = {key: value.strip() for key, value in zip(keys, values) if key and not key.startswith(" [")}
-            if not row.get("Setup No", "").strip():
+            if not row.get("Setup No", "").strip() or is_note_row(row):
                 continue
             if row["Setup No"] in seen:
                 raise ValueError(f"Line {line}: duplicate Setup No {row['Setup No']!r}.")
@@ -275,13 +295,14 @@ def read_tracking(path: Path) -> list[dict[str, str]]:
 
 def convert_file(
     source: Path, destination: Path, head_angle: float = 14.0, anterior_positive: bool = False,
+    anterior_from: int | None = None,
 ) -> list[dict]:
     """Write one CSV row per setup, with schema-validated JSON in complex columns."""
     if not math.isfinite(head_angle):
         raise ValueError("Head angle must be finite.")
     if source.resolve() == destination.resolve():
         raise ValueError("Output must not overwrite the insertion tracking input.")
-    rows = [convert_row(row, head_angle, anterior_positive) for row in read_tracking(source)]
+    rows = [convert_row(row, head_angle, anterior_positive, anterior_from) for row in read_tracking(source)]
     destination.parent.mkdir(parents=True, exist_ok=True)
     with destination.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS)
@@ -307,9 +328,13 @@ def main() -> int:
         "--anterior-positive", action="store_true",
         help="Interpret Arc AP as positive anterior and use -(Arc AP - head angle).",
     )
+    parser.add_argument(
+        "--anterior-positive-from", type=int, metavar="SETUP",
+        help="Use the anterior-positive convention only for setups >= SETUP; earlier setups keep Arc AP + head angle.",
+    )
     args = parser.parse_args()
     try:
-        rows = convert_file(args.input, args.output, args.head_angle, args.anterior_positive)
+        rows = convert_file(args.input, args.output, args.head_angle, args.anterior_positive, args.anterior_positive_from)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"Conversion failed: {exc}\n")
     print(f"Wrote {len(rows)} setups to {args.output}: {dict(Counter(row['status'] for row in rows))}")
